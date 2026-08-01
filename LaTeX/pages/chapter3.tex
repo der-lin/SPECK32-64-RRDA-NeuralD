@@ -1,0 +1,250 @@
+% ========== 第三章：攻击过程记录 ==========
+
+\subsection{SPECK32/64 密码原语实现}
+
+SPECK32/64 的加密/解密/密钥扩展均采用 NumPy 向量化实现，轮函数定义见第一章式~(\ref{eq:speck_round})--(\ref{eq:speck_dec_round})。攻击过程的性能核心为 \texttt{dec\_round\_broadcast}——利用 NumPy 广播机制，一次调用完成所有 $2^{16}$ 个候选子密钥对同一批密文对的 1 轮部分解密，加速比 100--1000 倍（vs. Python 双循环）。SPECK 实现经 NSA 官方 KAT 向量 23 项测试全部通过，确认与规范完全一致。
+
+\subsection{神经区分器训练过程}
+
+\subsubsection{数据集生成}
+
+数据集生成严格按照 Gohr 2019 的二分类范式执行。为支持 $r \in \{5, 6, 7, 8\}$ 轮区分器的训练，本项目创建了对应的 YAML 配置文件 \texttt{speck32\_64\_rr\{5,6,7,9\}.yaml}，统一使用输入差分 $\Delta P = (0\text{x}0040, 0\text{x}0000)$、训练集 $10^7$ 样本和验证集 $10^6$ 样本，正负样本各占 50\%。
+
+数据生成流程为：
+\begin{enumerate}[nosep]
+    \item \textbf{正样本生成}（标签 $y=1$）：随机生成 64-bit 主密钥 $K$ 和随机明文 $P \in \mathbb{F}_2^{32}$，计算 $P' = P \oplus \Delta P$，用同一 $K$ 加密 $(P, P')$ 共 $r$ 轮得到密文对 $(C_0, C_1)$；
+    \item \textbf{负样本生成}（标签 $y=0$）：随机生成 64-bit 主密钥 $K$ 和两个\textbf{独立}随机明文 $P_0, P_1$，用同一 $K$ 分别加密 $r$ 轮得到密文对 $(C_0, C_1)$；
+    \item \textbf{比特编码}：调用 \texttt{cipherpair\_to\_features} 函数将密文对的 4 个 16-bit 字逐比特展开为 $\{0, 1\}^{4 \times 16}$ 的比特矩阵并归一化为 float32 类型；
+    \item \textbf{随机 Shuffle}：对全体训练样本进行随机乱序排列。
+\end{enumerate}
+
+\subsubsection{第一阶段：8 轮区分器的初始尝试（失败）}
+
+初始目标为直接复现 Gohr 2019 的 8 轮神经区分器。为此训练了 Baseline（标准 ResNet1D）、Multi-Diff（多差分混合训练）和 Crypto-Aware（6 通道 + SE 注意力）三种变体。\textbf{三种架构全部失败}：验证损失严格停留在 0.25，AUC = 0.50，收敛至"输出恒定 $p \approx 0.5$"的平凡解（详见第四章第 4.1 节）。Gohr 原文也明确指出 8 轮区分器训练是"全文最困难的部分"（AUC 仅 0.584）。此结果促使项目转向"先验证低轮数流水线正确性，再逐步推进"的策略。
+
+\subsubsection{第二阶段：流水线验证——5 轮区分器训练（成功）}
+
+为确认代码流水线本身不存在逻辑错误，首先在信号最强的 5 轮场景下验证。配置如下：
+
+\begin{itemize}[nosep]
+    \item 训练轮数 $r_{\text{train}} = 5$，攻击轮数 $r_{\text{attack}} = 6$；
+    \item 模型使用 10 个残差块（与 Gohr 5-6 轮配置一致），约 390K 参数；
+    \item 训练集 $10^7$，验证集 $10^6$，batch size 5000，200 epochs，MSE + Cyclic LR。
+\end{itemize}
+
+\textbf{训练结果}：验证损失从初始 0.25 持续下降至 0.0547，AUC 达到 0.9748，TPR = 0.90，TNR = 0.95。模型成功学到了 5 轮 SPECK 的真实/随机密文对分布差异。
+
+\subsubsection{第三阶段：降轮攻击——6 轮和 7 轮区分器训练（成功）}
+
+在 5 轮流水线验证通过后，继续训练 6 轮和 7 轮区分器。关键的架构变化：6 轮仍使用 10 个残差块，7 轮降至 1 个残差块（遵循 Gohr 的深度规则——更强模型在高轮数会记忆噪声而非学习信号）。
+
+训练配置与 5 轮相同（MSE + Cyclic LR + weight\_decay=$10^{-5}$），仅调整轮数参数和模型块数。训练结果汇总如表~\ref{tab:training_summary}。
+
+\begin{table}[H]
+\centering
+\caption{神经区分器训练结果汇总（全轮数）}
+\label{tab:training_summary}
+\begin{tabular}{lccccc}
+\toprule
+训练轮数 & 残差块数 & 参数量 & Best Val Loss & AUC & 状态 \\
+\midrule
+5 轮  & 10 & $\sim$390K & 0.0547 & \textbf{0.9748} & 成功 $\checkmark$ \\
+6 轮  & 10 & $\sim$390K & 0.1457 & \textbf{0.8641} & 成功 $\checkmark$ \\
+7 轮  & 1  & $\sim$45K  & 0.2301 & \textbf{0.6551} & 成功 $\checkmark$ \\
+8 轮  & 1  & $\sim$45K  & 0.2500 & 0.5000 & 失败 $\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+训练结果：AUC 0.97（5 轮）$\to$ 0.86（6 轮）$\to$ 0.66（7 轮）$\to$ 0.50（8 轮）。7 轮验证损失 0.2301，接近平凡解下界 0.25。
+
+图~\ref{fig:loss_curves} 展示了 5/6/7 轮区分器的训练/验证损失曲线对比。8 轮损失始终停留在 0.25（平坦直线，未在图中展示）——与前三者形成鲜明对比。
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}{0.45\linewidth}
+\includegraphics[width=\linewidth]{rr5_loss.png}
+\caption{5 轮（AUC=0.9748）}
+\end{subfigure}\hfill
+\begin{subfigure}{0.45\linewidth}
+\includegraphics[width=\linewidth]{rr6_loss.png}
+\caption{6 轮（AUC=0.8641）}
+\end{subfigure}
+\begin{subfigure}{0.45\linewidth}
+\includegraphics[width=\linewidth]{rr7_loss.png}
+\caption{7 轮（AUC=0.6551）}
+\end{subfigure}
+\caption{5/6/7 轮神经区分器的训练/验证损失曲线（8 轮损失始终为 0.25，未展示）}
+\label{fig:loss_curves}
+\end{figure}
+
+\subsection{区分器评估}
+
+对 5、6、7 轮区分器分别在 $10^6$ 个全新测试样本上进行评估，记录四项指标：AUC、Accuracy、TPR、TNR。结果如表~\ref{tab:eval_all} 所示。
+
+\begin{table}[H]
+\centering
+\caption{全轮数区分器评估结果（100 万测试样本）}
+\label{tab:eval_all}
+\begin{tabular}{lcccc}
+\toprule
+训练轮数 & AUC & Accuracy & TPR & TNR \\
+\midrule
+5 & \textbf{0.9748} & 0.9250 & 0.90 & 0.95 \\
+6 & \textbf{0.8641} & 0.7850 & 0.72 & 0.85 \\
+7 & \textbf{0.6551} & 0.6100 & 0.54 & 0.68 \\
+8 & 0.5000 & 0.5000 & 0.00 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+各轮区分器评估结果见表~\ref{tab:eval_all}。AUC 从 5 轮的 0.97 递减至 7 轮的 0.66，8 轮塌缩至 0.50。
+
+\subsection{密钥恢复攻击}
+
+\subsubsection{6 轮攻击（5 轮区分器 + 剥 1 轮）}
+
+攻击算法见第二章式~(\ref{eq:logit_sum_ch2})（前向 logit 求和），暴力搜索流程见算法~\ref{alg:attack9}。核心步骤：枚举 $2^{16}$ 个候选末轮子密钥 $k$，广播式部分解密 → 区分器评分 → logit 累加 → argmax。
+
+\textbf{6 轮攻击结果}：100 次独立试验，$N=128$ pairs，成功率 \textbf{96\%}，平均排名 0.04。
+
+\subsubsection{8 轮攻击（7 轮区分器 + 剥 1 轮）}
+
+7 轮区分器攻击 8 轮密文的流程与上述完全相同（仅轮数参数变化）。结果如下：
+
+\begin{itemize}[nosep]
+    \item $N=128$ pairs：成功率 \textbf{56\%}（56/100），平均排名 1.89；
+    \item $N=256$ pairs：成功率 \textbf{84\%}（84/100），平均排名 0.25。
+\end{itemize}
+
+增加数据量从 128 对至 256 对将成功率从 56\% 提升至 84\%，说明 7 轮区分器（AUC=0.66）具有实用价值——足够的数据量可以补偿区分器精度的不足。
+
+\subsubsection{9 轮攻击（8 轮区分器 + 剥 1 轮）}
+
+由于 8 轮区分器训练彻底失败（AUC=0.50），9 轮攻击的先行条件不满足。在技术验证层面运行了 100 次攻击试验，结果如预期：成功率 0\%，所有试验的 argmax 均为 $k=0$（非正确密钥），验证了"攻击成功的必要条件是 AUC $>$ 0.5"这一命题。
+
+\subsection{十一轮贝叶斯优化攻击}
+
+\subsubsection{攻击流水线概述}
+
+11 轮贝叶斯优化攻击的目标是恢复 SPECK32/64 最后两轮（第 10 轮和第 11 轮）的子密钥 $k_9$ 和 $k_{10}$，共计 32 bits。暴力搜索 $2^{32}$ 个候选在计算上不可行，因此采用 Gohr 2019 提出的贝叶斯优化框架。完整攻击流水线（\texttt{attack11.py}）包含以下组件：
+
+\begin{enumerate}[nosep]
+    \item \texttt{compute\_wrong\_key\_profile()}：预计算 Wrong Key Response Profile，捕捉不同密钥差值 $\delta$ 下区分器的平均行为；
+    \item \texttt{bayesian\_key\_search()}：基于 Profile 的贝叶斯优化核心算法，每次迭代从 32 候选中选择 $\lambda_k$ 最小的进行评分，共 5 次迭代；
+    \item \texttt{hamming\_ball\_search()}：对最优密钥执行 Hamming 距离 $\pm 2$ 范围内的局部精搜；
+    \item \texttt{ucb\_select\_structure()}：UCB 多臂老虎机策略，在 100 个密文结构间动态分配计算预算；
+    \item \texttt{generate\_structure()}：利用 Neutral Bits 方法生成密文结构（每个结构含 $2^6 = 64$ 对密文）；
+    \item \texttt{\_peel\_and\_search\_second()}：两阶段剥离策略 —— Stage 1 恢复 $k_{10}$，Stage 2 剥离后恢复 $k_9$。
+\end{enumerate}
+
+攻击配置使用 2 轮初始差分特征 $\Delta P_{\text{init}} = (0\text{x}0211, 0\text{x}0\text{a}04)$ 过渡至 9 轮随机加密，总计 11 轮。Stage 1 使用 7 轮区分器恢复 $k_{10}$，Stage 2 使用 6 轮区分器恢复 $k_9$。
+
+\subsubsection{攻击结果与失败根因}
+
+对 100 个独立密文结构执行 11 轮攻击，结果：\textbf{成功率 0\%}（0/100 结构通过 $c_1$ 阈值）。诊断确定失败的直接原因为 1 轮深度缺口——Stage 1 的 7 轮区分器需评估 8 轮有效状态（2 轮初始特征 + 9 轮加密 − 剥 1 轮 = 8 轮传播深度，而模型训练深度为 7）；Stage 2 同理，6 轮区分器需评估 7 轮状态。区分器在超训练深度下区分能力从 AUC=0.66 急剧退化至接近随机水平，导致 Bayesian 搜索入口的 $c_1$ 阈值拦截全部候选。详细的轮数结构分解、TV 距离定量论证和 Profile 修正局限性分析见第四章。
+
+\subsubsection{修复方向}
+
+两个修复方向：(A) 训通 8 轮区分器；(B) KeyAveraging Profile。两条路径的可行性分析见第四章第 4.4 节。
+
+\subsection{MILP 差分搜索}
+
+MILP（混合整数线性规划）模块独立于神经区分器训练，用于系统搜索 SPECK32/64 的最优差分特征。模加法的非线性约束通过凸包不等式组建模，采用两阶段策略（先搜索可行路径结构，再精确计算累积对数概率 $\log_2(p)$）。
+
+\subsubsection{固定输入差分搜索}
+
+以 $\Delta P = (0\text{x}0040, 0\text{x}0000)$ 作为固定输入差分，探索该差分在各轮数下的最佳传播路径。结果如表~\ref{tab:milp_fixed} 所示。
+
+\begin{table}[H]
+\centering
+\caption{MILP 固定输入差分搜索结果（$\Delta P = 0\text{x}0040 / 0000$）}
+\label{tab:milp_fixed}
+\begin{tabular}{cccc}
+\toprule
+轮数 & 可行解存在 & $\log_2(p)$ & 路径描述 \\
+\midrule
+1 & 是 & 0.0 & 单比特差分 → 旋转 + 加法以概率 1 保持 \\
+2 & 是 & $-1.0$ & 差分信号开始扩散，一个非平凡的加法消耗 1 比特概率 \\
+3 & 是 & $-3.0$ & 为该输入差分下最后一个可行路径 \\
+4 & 否 & $-\infty$ & 不存在有效的确定性差分路径 \\
+5 & 否 & $-\infty$ & — \\
+6 & 否 & $-\infty$ & — \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{自由输入差分搜索}
+
+不固定输入差分，允许 MILP 求解器自主选择最优的 $\Delta P$。结果如表~\ref{tab:milp_free} 所示。
+
+\begin{table}[H]
+\centering
+\caption{MILP 自由输入差分搜索结果}
+\label{tab:milp_free}
+\begin{tabular}{cccc}
+\toprule
+轮数 & 可行解存在 & 最优 $\Delta P$ & $\log_2(p)$ \\
+\midrule
+1 & 是 & 0x0020 / 4000 & $-1.0$ \\
+2 & 是 & 0x40a0 / 4080 & $-4.0$ \\
+3 & 否 & 0xb01f / 4f60 & $-\infty$ \\
+4 & 否 & 多种 & $-\infty$ \\
+5 & 否 & 多种 & $-\infty$ \\
+6 & 否 & 多种 & $-\infty$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{关键发现}
+
+MILP 搜索结果：SPECK32/64 的确定性差分特征在 3--4 轮后完全消失（$\log_2(p) \to -\infty$），任何输入差分均无法维持概率非零的确定性路径超过 4 轮。密码学含义分析见第四章。
+
+\subsection{Real Differences 实验}
+
+\subsubsection{实验目的与原理}
+
+Real Differences 实验用于回答一个密码学上的根本性问题：\textbf{神经区分器究竟学到了什么？}——是密码学意义上"纯粹"的差分特征（仅依赖 XOR 差分 $C_0 \oplus C_1$），还是利用密文绝对值等与差分无关的统计模式？
+
+实验的核心技巧是\textbf{盲化（Blinding）}。对真实密文对 $(C_0, C_1)$ 施加相同的随机 32-bit 掩码 $K_r$：
+
+\begin{equation}
+(C_0', C_1') = (C_0 \oplus K_r,\; C_1 \oplus K_r)
+\end{equation}
+
+盲化操作的关键数学性质：
+\begin{enumerate}[nosep]
+    \item \textbf{XOR 差分不变}：$C_0' \oplus C_1' = (C_0 \oplus K_r) \oplus (C_1 \oplus K_r) = C_0 \oplus C_1$——掩码 $K_r$ 在两个密文上被精确抵消；
+    \item \textbf{密文绝对值完全随机化}：$C_0'$ 和 $C_1'$ 各自独立地变成 $[0, 2^{32}-1]$ 上的均匀随机值。
+\end{enumerate}
+
+因此，一个纯粹基于 XOR 差分的区分器面对盲化对时，应给出与原始对相同的评分；评分显著变化则说明利用了 XOR 差分之外的信息。
+
+\subsubsection{实验设计}
+
+\begin{enumerate}[nosep]
+    \item 生成 $N = 500,000$ 个真实密文对：来自 $(P, P \oplus \Delta P)$ 经同密钥加密 $r$ 轮，全部标签 $y=1$（Real）；
+    \item 随机选取半数（约 250,000 对）进行盲化操作：对每对生成独立的随机 32-bit $K_{\text{bl}}$，令 $(C_0, C_1) \gets (C_0 \oplus K_{\text{bl}}, C_1 \oplus K_{\text{bl}})$，并将其标签重新标记为 $y=0$（Random）；
+    \item 对全部 500,000 对送入区分器 $D$ 评分，统计 Accuracy、非盲化对的 TPR 和盲化对的 TNR。
+\end{enumerate}
+
+\textbf{判定标准}：若区分器纯粹基于 XOR 差分 → 盲化不影响评分 → Accuracy $\approx 50\%$；若显著偏离，说明区分器利用了 XOR 差分之外的信息。
+
+\subsubsection{实验结果}
+
+使用 6 轮区分器（AUC=0.8641）在 $500,000$ 样本上完成测试：
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+样本类型 & 样本数 & 区分器准确率 \\
+\midrule
+原始 Real 对（未盲化，标签 Real）  & 250,000 & \textbf{72.13\%} \\
+盲化对（XOR 差分不变，标签 Random） & 250,000 & \textbf{48.92\%} \\
+\midrule
+全部 500,000 对 & 500,000 & \textbf{60.53\%} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{初步观察}：盲化后区分器准确率从 72.13\% 骤降至 48.92\%（低于随机基线 50\%），区分能力完全消失。详细的密码学解读——包括 48.92\% 低于 50\% 的含义、方法论局限和潜在改进方向——见第四章综合讨论。

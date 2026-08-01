@@ -1,0 +1,45 @@
+# SPECK32/64 5-round neural distinguisher training configuration
+# Phase D: Verify pipeline correctness (should achieve AUC > 0.85)
+# Based on: Gohr, "Improving Attacks on Round-Reduced Speck32/64 Using Deep Learning", CRYPTO 2019
+
+# Input difference Δ = 0x0040/0000 (from Abed et al. 9-round characteristic, round 3 diff)
+dp: [0x0040, 0]
+seed: 12345
+device: auto
+
+# 5-round distinguisher training (pipeline verification)
+rounds_train: 5
+rounds_attack: 6
+
+# Data generation (paper: 10^7 train, 10^6 val)
+# Reduced for Phase D pipeline verification — 5-round signal is strong enough
+n_train: 5000000
+n_val: 500000
+n_eval: 500000
+
+# Training hyperparameters (paper Section 4.3)
+batch_size: 5000
+epochs: 100
+lr_alpha: 0.0001    # cyclic LR: alpha
+lr_beta: 0.002      # cyclic LR: beta
+lr_cycle_n: 9       # cyclic LR: cycle length
+weight_decay: 0.00001  # L2 regularization c=10^-5
+
+# Model architecture (paper Section 4.2)
+# 10 blocks for 5-6 rounds
+model:
+  in_channels: 4    # 4 words (c0_L, c0_R, c1_L, c1_R)
+  channels: 32      # 32 filters per conv layer
+  blocks: 10         # 10 blocks for 5-6 round distinguishers
+  kernel_size: 3
+  dropout: 0.0
+
+# 6-round attack parameters
+attack_pairs: 128   # paper uses n=64 for key rank comparison
+attack_trials: 100
+key_chunk: 256
+pair_chunk: 1024
+infer_batch_size: 65536
+
+out_dir: runs/rr5
+ckpt_path: runs/rr5/best.pt

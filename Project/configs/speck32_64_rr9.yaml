@@ -1,0 +1,55 @@
+# SPECK32/64 differential-neural attack configuration
+# Based on: Gohr, "Improving Attacks on Round-Reduced Speck32/64 Using Deep Learning", CRYPTO 2019
+
+# Input difference Δ = 0x0040/0000 (from Abed et al. 9-round characteristic, round 3 diff)
+dp: [0x0040, 0]
+seed: 12345
+device: auto
+
+# Distinguisher training rounds
+rounds_train: 8
+# Attack rounds (= rounds_train + 1)
+rounds_attack: 9
+
+# Data generation (paper: 10^7 train, 10^6 val)
+n_train: 10000000
+n_val: 1000000
+n_eval: 1000000
+
+# Training hyperparameters (paper Section 4.3)
+batch_size: 5000
+epochs: 200
+lr_alpha: 0.0001    # cyclic LR: alpha
+lr_beta: 0.002      # cyclic LR: beta
+lr_cycle_n: 9       # cyclic LR: cycle length
+weight_decay: 0.00001  # L2 regularization c=10^-5
+
+# Model architecture (paper Section 4.2)
+# 10 blocks for 5-6 rounds, 1 block for 7-8 rounds
+model:
+  in_channels: 4    # 4 words (c0_L, c0_R, c1_L, c1_R)
+  channels: 32      # 32 filters per conv layer
+  blocks: 1         # 1 block for 7-8 round distinguishers
+  kernel_size: 3
+  dropout: 0.0
+
+# 9-round key recovery attack
+attack_pairs: 128   # paper uses n=64 for key rank comparison
+attack_trials: 100
+key_chunk: 256
+pair_chunk: 1024
+infer_batch_size: 65536
+
+# 11-round attack parameters (paper Section 4.5)
+attack11_structures: 100       # number of ciphertext structures
+attack11_pairs_per_struct: 64  # plaintext pairs per structure
+attack11_c1: 0.2               # mean logit threshold for last round
+attack11_c2: 0.5               # mean logit threshold for second-to-last round
+attack11_ucb_alpha: 10.0       # UCB exploration parameter
+attack11_bayes_iter: 5         # Bayesian optimization iterations
+attack11_bayes_n: 32           # number of key candidates per iteration
+attack11_max_iter: 500         # max UCB iterations
+attack11_initial_diff: [0x0211, 0x0a04]  # 2-round diff transitioning to 0x0040/0000
+
+out_dir: runs/rr9
+ckpt_path: runs/rr9/best.pt

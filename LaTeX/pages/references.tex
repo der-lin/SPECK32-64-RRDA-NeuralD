@@ -1,0 +1,55 @@
+% ========== 参考文献 ==========
+
+\section*{参考文献}
+
+\begin{thebibliography}{99}
+
+\bibitem{gohr2019}
+Gohr A.
+\newblock Improving Attacks on Round-Reduced Speck32/64 Using Deep Learning.
+\newblock In: \textit{Advances in Cryptology -- CRYPTO 2019}, LNCS 11693, pp. 150--179. Springer, 2019.
+\newblock \textbf{[主要参考文献]} 提出神经区分器辅助差分攻击框架，首次将深度学习应用于分组密码分析并取得突破性结果。
+
+\bibitem{beaulieu2015}
+Beaulieu R, Shors D, Smith J, et al.
+\newblock The SIMON and SPECK Lightweight Block Ciphers.
+\newblock In: \textit{Proceedings of the 52nd ACM/EDAC/IEEE Design Automation Conference (DAC)}, 2015.
+\newblock \textbf{[SPECK 规范]} 定义 SPECK32/64 算法的完整技术规范，包括加密流程、密钥扩展算法和设计原理。
+
+\bibitem{abed2014}
+Abed F, List E, Lucks S, et al.
+\newblock Differential Cryptanalysis of Round-Reduced Simon and Speck.
+\newblock In: \textit{Fast Software Encryption -- FSE 2014}, LNCS 8540, pp. 525--545. Springer, 2014.
+\newblock \textbf{[输入差分源]} 给出 SPECK32/64 的高概率差分特征搜索结果，为本实验 $\Delta P = (\texttt{0x0040}, \texttt{0x0000})$ 的选定提供依据。
+
+\bibitem{biham1991}
+Biham E, Shamir A.
+\newblock Differential Cryptanalysis of DES-like Cryptosystems.
+\newblock \textit{Journal of Cryptology}, 1991, 4(1): 3--72.
+\newblock \textbf{[奠基性工作]} 差分密码分析的奠基性论文，定义了差分特征、差分概率等基本概念与分析框架。
+
+\bibitem{stinson2009}
+Stinson D R 著，冯登国 等译.
+\newblock \textit{密码学原理与实践（第三版）}.
+\newblock 电子工业出版社, 2009.
+\newblock \textbf{[教材]} 密码学经典教材，系统阐述分组密码设计原理与差分/线性分析方法。
+
+\bibitem{sun2014}
+Sun S, Hu L, Wang P, et al.
+\newblock Automatic Security Evaluation and (Related-key) Differential Characteristic Search: Application to SIMON, PRESENT, LBlock, DES(L) and Other Block Ciphers.
+\newblock In: \textit{Advances in Cryptology -- ASIACRYPT 2014}. Springer, 2014.
+\newblock \textbf{[MILP 方法]} 提出利用 MILP 自动化搜索分组密码差分特征的通用方法，将 ARX 操作编码为线性不等式约束。
+
+\bibitem{fu2016}
+Fu K, Wang M, Guo Y, et al.
+\newblock MILP-Based Automatic Search Algorithms for Differential and Linear Trails for Speck.
+\newblock In: \textit{Fast Software Encryption -- FSE 2016}. Springer, 2016.
+\newblock \textbf{[SPECK 专用 MILP]} 针对 SPECK 族密码提出优化的 MILP 差分/线性特征搜索算法，给出各轮数的最优差分特征。
+
+\bibitem{lipmaa2001}
+Lipmaa H, Moriai S.
+\newblock Efficient Algorithms for Computing Differential Properties of Addition.
+\newblock In: \textit{Fast Software Encryption -- FSE 2001}. Springer, 2001.
+\newblock \textbf{[xdp$^+$ 计算]} 定义模加法差分概率 $\text{xdp}^+$ 并给出高效计算算法，是 MILP 约束推导和 DDT 验证的理论基础。
+
+\end{thebibliography}

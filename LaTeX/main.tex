@@ -1,0 +1,129 @@
+% 基于神经区分器的 SPECK32/64 缩减轮差分密钥恢复攻击
+% 武汉大学国家网络安全学院 对称密码学课程设计报告
+% LaTeX 版本 — 编译: xelatex main.tex
+
+\documentclass[UTF8, a4paper, 12pt]{ctexart}
+
+% ========== 页面设置 ==========
+\usepackage{geometry}
+\geometry{left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm}
+
+% ========== 数学/算法 ==========
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{mathtools}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+% ========== 表格 ==========
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{longtable}
+\usepackage{tabularx}
+
+% ========== 图片 ==========
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+
+% ========== 引用/链接 ==========
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue,
+}
+
+% ========== 代码 ==========
+\usepackage{listings}
+\usepackage{xcolor}
+\lstset{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{red},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    frame=single,
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=2,
+}
+
+% ========== 标题 ==========
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{1em}{}
+
+% ========== 其他 ==========
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\pagestyle{plain}
+
+% 图片路径
+\graphicspath{{figures/}}
+
+% ---------- 自定义命令 ----------
+\newcommand{\speck}{\textsf{SPECK32/64}}
+\newcommand{\deltap}{\Delta P}
+\newcommand{\xor}{\oplus}
+\newcommand{\boxplusop}{\boxplus}
+\newcommand{\boxminusop}{\boxminus}
+\newcommand{\modadd}{\boxplus}
+\newcommand{\modsub}{\boxminus}
+\newcommand{\rotl}{\lll}
+\newcommand{\rotr}{\ggg}
+\newcommand{\xdp}{\operatorname{xdp}^{+}}
+\newcommand{\real}{\mathbb{R}}
+\newcommand{\field}{\mathbb{F}}
+\newcommand{\expect}{\mathbb{E}}
+\newcommand{\variance}{\operatorname{Var}}
+\newcommand{\logit}{\operatorname{logit}}
+
+\begin{document}
+
+% ========== 封面 ==========
+\input{pages/cover}
+
+\newpage
+
+% ========== 课程报告概述 ==========
+\input{pages/overview}
+
+\newpage
+
+% ========== 第一章：攻击目标介绍 ==========
+\section{攻击目标介绍}
+\input{pages/chapter1}
+
+\newpage
+
+% ========== 第二章：攻击原理介绍 ==========
+\section{攻击原理介绍}
+\input{pages/chapter2}
+
+\newpage
+
+% ========== 第三章：攻击过程记录 ==========
+\section{攻击过程记录}
+\input{pages/chapter3}
+
+\newpage
+
+% ========== 第四章：攻击结果及分析 ==========
+\section{攻击结果及分析}
+\input{pages/chapter4}
+
+\newpage
+
+% ========== 参考文献 ==========
+\input{pages/references}
+
+\newpage
+
+% ========== 附录 ==========
+\input{pages/appendix}
+
+\end{document}

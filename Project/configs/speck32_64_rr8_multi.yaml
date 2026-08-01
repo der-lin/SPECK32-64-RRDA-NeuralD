@@ -1,0 +1,42 @@
+# SPECK32/64 multi-differential neural distinguisher config
+# Trains ONE distinguisher on MULTIPLE input differentials simultaneously
+# MILP-optimized diffs from Project/runs/milp/final_results.json
+
+seed: 12345
+device: auto
+
+# Training rounds
+rounds_train: 8
+
+# Input differentials: paper's default + MILP-optimized alternatives
+# dp=0x0040/0000: paper's diff, best for 1-3r deterministic propagation
+# dp=0x40a0/4080: MILP-optimal 2r diff (log2(p)=-4.0)
+# dp=0x0020/4000: MILP-optimal 1r diff (log2(p)=-1.0)
+dp_list:
+  - [0x0040, 0]
+  - [0x40a0, 0x4080]
+  - [0x0020, 0x4000]
+
+# Data generation
+n_train: 10000000
+n_val: 1000000
+n_eval: 1000000
+
+# Training hyperparameters (same as paper)
+batch_size: 5000
+epochs: 200
+lr_alpha: 0.0001
+lr_beta: 0.002
+lr_cycle_n: 9
+weight_decay: 0.00001
+
+# Model architecture (1 block for 8-round distinguisher)
+model:
+  in_channels: 4
+  channels: 32
+  blocks: 1
+  kernel_size: 3
+  dropout: 0.0
+
+out_dir: runs/rr8_multi
+ckpt_path: runs/rr8_multi/best.pt

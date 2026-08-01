@@ -1,0 +1,62 @@
+# SPECK32/64 11-round Bayesian optimization attack configuration
+# Based on Gohr CRYPTO 2019, Section 4.5
+
+# Input difference Δ = 0x0040/0000 (Abed et al. 9-round characteristic)
+dp: [0x0040, 0]
+seed: 12345
+device: auto
+
+# 7-round distinguisher training (used for last-round stage)
+rounds_train: 7
+rounds_attack: 11
+
+# Data generation
+n_train: 10000000
+n_val: 1000000
+n_eval: 1000000
+
+# Training hyperparameters (paper Section 4.3)
+batch_size: 5000
+epochs: 200
+lr_alpha: 0.0001
+lr_beta: 0.002
+lr_cycle_n: 9
+weight_decay: 0.00001
+
+# Model architecture
+# 10 blocks for 5-6 rounds, 1 block for 7-8 rounds
+model:
+  in_channels: 4
+  channels: 32
+  blocks: 1            # 1 block for 7-round distinguisher
+  kernel_size: 3
+  dropout: 0.0
+
+# 9-round attack parameters (for baseline comparison)
+attack_pairs: 128
+attack_trials: 100
+key_chunk: 256
+pair_chunk: 1024
+infer_batch_size: 65536
+
+# 11-round attack parameters (paper Section 4.5)
+attack11_structures: 100          # number of ciphertext structures
+attack11_pairs_per_struct: 64     # plaintext pairs per structure
+attack11_c1: 0.2                  # mean logit threshold for last round
+attack11_c2: 0.5                  # mean logit threshold for second-to-last round
+attack11_ucb_alpha: 10.0          # UCB exploration parameter
+attack11_bayes_iter: 5            # Bayesian optimization iterations
+attack11_bayes_n: 32              # key candidates per iteration
+attack11_max_iter: 500            # max UCB iterations
+
+# 2-round differential transitioning to 0x0040/0000 (paper Section 4.5)
+attack11_initial_diff: [0x0211, 0x0a04]
+
+# Neutral bits (paper Table 4)
+attack11_neutral_bits: [14, 15, 20, 21, 22, 23]
+
+# Checkpoints: 7-round model for stage 1, 6-round for stage 2
+out_dir: runs/rr11
+ckpt_path: runs/rr7/best.pt
+# 6-round distinguisher checkpoint (needs separate training with blocks=10)
+ckpt_path_6: runs/rr6/best.pt

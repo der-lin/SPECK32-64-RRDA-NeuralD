@@ -1,0 +1,157 @@
+% ========== 第一章：攻击目标介绍 ==========
+
+\subsection{攻击对象选择说明}
+
+本报告选择\textbf{攻击类（Attack）选题}，攻击对象为 NSA 轻量级分组密码 SPECK 族的缩减轮版本 SPECK32/64。选择理由如下：
+\begin{itemize}[nosep]
+    \item \textbf{教育适用性}：SPECK32/64 参数空间紧凑（密钥 $2^{64}$，分组 32 bits），轮函数仅三种基本运算，适合教学演示；
+    \item \textbf{学术前沿性}：自 Gohr（CRYPTO 2019）首次将深度神经网络引入差分密码分析以来，SPECK32/64 已成为该方向最常用的基准平台，便于与已有工作对比；
+    \item \textbf{方法可迁移性}：神经区分器框架、贝叶斯优化密钥搜索和 Neutral Bits 增强技术均可迁移至其他 ARX 密码（SIMON、ChaCha、Salsa20）。
+\end{itemize}
+
+\subsection{攻击对象：SPECK32/64 分组密码}
+
+\subsubsection{算法概述}
+
+SPECK 是 NSA 于 2013 年发布的轻量级分组密码族 \cite{beaulieu2015}，专为物联网、RFID、无线传感器网络等资源受限环境设计。其采用\textbf{ARX（Addition, Rotation, XOR）结构}——仅使用模加法、循环移位和按位异或——具有硬件轻量（$\sim$1120 GE）、软件高效（ARM Cortex-M 上 4--6 倍于 AES）和无 S-Box 查表（天然抵抗 Cache-timing 攻击）三大优势。
+
+SPECK 族包含 10 种配置（表~\ref{tab:speck_family}），本文研究对象 SPECK32/64 为参数最小的版本，具体参数见表~\ref{tab:speck_params}。
+
+\begin{table}[H]
+\centering
+\caption{SPECK 密码族全部配置}
+\label{tab:speck_family}
+\begin{tabular}{cccccl}
+\toprule
+类型 & 分组 $2n$ & 密钥 $mn$ & $T$（轮数） & 备注 \\
+\midrule
+SPECK32/64  & 32  & 64  & 22 & \textbf{本文研究对象} \\
+SPECK48/72  & 48  & 72  & 22 & --- \\
+SPECK48/96  & 48  & 96  & 23 & --- \\
+SPECK64/96  & 64  & 96  & 26 & --- \\
+SPECK64/128 & 64  & 128 & 27 & --- \\
+SPECK96/96  & 96  & 96  & 28 & --- \\
+SPECK96/144 & 96  & 144 & 29 & --- \\
+SPECK128/128& 128 & 128 & 32 & --- \\
+SPECK128/192& 128 & 192 & 33 & --- \\
+SPECK128/256& 128 & 256 & 34 & 最大配置 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{SPECK32/64 基本参数}
+\label{tab:speck_params}
+\begin{tabular}{lll}
+\toprule
+参数 & 记号 & 值 \\
+\midrule
+分组长度   & $2n$ & 32 bits（左半字 $x$: 16 bits，右半字 $y$: 16 bits）\\
+密钥长度   & $mn$ & 64 bits（$m=4$ 个 16-bit 字）\\
+字长       & $n$  & 16 bits\\
+完整轮数   & $T$  & 22 轮\\
+旋转量     & $\alpha=7$, $\beta=2$ & 右旋 7 位，左旋 2 位\\
+轮函数     & ARX & $\boxplus$（模 $2^{16}$ 加）, $\lll/\ggg$（循环移位）, $\oplus$（XOR）\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{轮函数与密钥扩展}
+
+设第 $i$ 轮输入状态为 $(x_i, y_i) \in \mathbb{F}_2^{16} \times \mathbb{F}_2^{16}$，子密钥为 $k_i$，加密轮函数定义为：
+
+\begin{equation}
+\boxed{
+\begin{aligned}
+x_{i+1} &= ((x_i \ggg 7) \boxplus y_i) \oplus k_i \\
+y_{i+1} &= (y_i \lll 2) \oplus x_{i+1}
+\end{aligned}}
+\label{eq:speck_round}
+\end{equation}
+
+解密轮函数（先恢复 $y_i$ 再恢复 $x_i$，顺序不可逆）：
+\begin{equation}
+\boxed{
+\begin{aligned}
+y_i &= ((y_{i+1} \oplus x_{i+1}) \ggg 2) \\
+x_i &= (((x_{i+1} \oplus k_i) \boxminus y_i) \lll 7)
+\end{aligned}}
+\label{eq:speck_dec_round}
+\end{equation}
+
+\textbf{密钥扩展}：64-bit 主密钥 $K$ 拆分为 4 个 16-bit 字 $(\ell_2, \ell_1, \ell_0, k_0)$，以加密轮函数为迭代核生成 $T=22$ 条子密钥：
+\begin{equation}
+(\ell_{i+1}, k_{i+1}) = R_i(\ell_i, k_i), \quad i = 0, 1, \dots, T-2
+\end{equation}
+恢复连续 4 轮子密钥即可通过逆密钥扩展恢复完整 64-bit 主密钥。
+
+\textbf{KAT 验证}：本项目的 SPECK32/64 实现经 NSA 官方规范 23 项测试（加密/解密/密钥扩展各 8+8+7 项）100\% 通过，确认与规范完全一致。
+
+\subsection{攻击参数}
+
+\subsubsection{缩减轮攻击说明}
+
+完整 SPECK32/64 执行全部 $T=22$ 轮，在当前计算资源下任何已知统计区分方法均无法有效工作。缩减轮攻击是分组密码安全性评估的标准方法论：通过测试密码在不同轮数下抵抗攻击的能力，外推出完整轮数的安全余量。
+
+本文选择两个攻击目标：
+\begin{enumerate}[nosep]
+    \item \textbf{6/8 轮攻击}：验证流水线正确性。5 轮区分器攻击 6 轮（96\% 成功率），7 轮区分器攻击 8 轮（84\% 成功率）；
+    \item \textbf{11 轮攻击}（$11/22 = 50\%$）：恢复最后两轮子密钥 $k_9$ 和 $k_{10}$（共 32 bits），采用两阶段贝叶斯优化密钥搜索。
+\end{enumerate}
+
+\subsubsection{评价指标}
+
+\begin{itemize}[nosep]
+    \item \textbf{成功率}：独立试验中正确密钥排名第一的比例；
+    \item \textbf{平均排名}：正确密钥在 $2^{16}$ 候选中的平均位置；
+    \item \textbf{数据复杂度 $N$}：所需密文对数量（等价于选择明文对数量）。
+\end{itemize}
+
+\subsubsection{选定输入差分}
+
+\paragraph{选择依据：模加法 DDT 分析}
+
+SPECK 轮函数中唯一的非线性操作为 16-bit 模加法 $\boxplus$，其差分传播性质由 XOR 差分概率 $\operatorname{xdp}^{+}$ 刻画。对于输入差分 $(\Delta a, \Delta b)$，$\operatorname{xdp}^{+}$ 仅当 $\Delta a$ 和 $\Delta b$ 的进位链"相容"时非零——具体地，需满足：
+\begin{equation}
+\operatorname{xdp}^{+}(\Delta a, \Delta b \to \Delta c) > 0 \iff \Delta a \oplus \Delta b \oplus \Delta c \in \mathcal{C}(\Delta a, \Delta b)
+\end{equation}
+其中 $\mathcal{C}$ 为满足进位约束的合法输出差分集合（Lipmaa \& Moriai, 2001）。
+
+攻击选择 $\Delta P = (\texttt{0x0040}, \texttt{0x0000})$（左半字第 6 比特位单比特差分，右半字无差分）。该选择有以下密码学理由：
+
+\begin{enumerate}[nosep]
+    \item \textbf{旋转对位}：SPECK 加密轮函数对左半字先做 $\ggg 7$（右旋 7 位）再送入模加法。第 6 比特经 $\ggg 7$ 映射至第 $6-7 \equiv 15 \pmod{16}$ 比特（MSB）。当模加法的一个操作数仅在 MSB 处有差分、另一操作数无差分时，进位链长度为 0——差分以\textbf{概率 1}通过该轮模加法（无进位交互，等价于 XOR）。这一性质使 $\Delta P$ 在第一轮具有最优传播概率；
+    \item \textbf{源自经典分析}：该差分来源于 Abed 等人（FSE 2014）\cite{abed2014} 对 SPECK32/64 的系统性差分分析，其通过分支定界搜索证实在所有单比特输入差分中，$(\texttt{0x0040}, \texttt{0x0000})$ 的 9 轮差分特征具有最高累积概率；
+    \item \textbf{与 MILP 结果一致}：本项目的 MILP 自由搜索（见第 2.6 节）发现 1 轮最优差分概率 $\log_2(p) = -1.0$，而 $(\texttt{0x0040}, \texttt{0x0000})$ 在第一轮以概率 1 传播（$\log_2(p) = 0.0$），在早期轮数中优于 MILP 搜索到的任何差分——原因在于 MILP 搜索最优\textbf{多轮累积}路径，而单点最优不保证全局最优。但该差分在 2 轮后衰减至 $\log_2(p) = -1.0$，3 轮后 $-3.0$，与 MILP 自由搜索的趋势一致。
+\end{enumerate}
+
+\paragraph{DDT 穷举验证}
+
+对 SPECK 的 $\boxplus$ 操作在 $\mathbb{F}_2^{16} \times \mathbb{F}_2^{16}$ 上穷举 DDT（大小 $2^{32}$ 条目），验证了上述分析：以 $\Delta a = \texttt{0x0040} \ggg 7 = \texttt{0x8000}, \Delta b = 0$ 为输入的 $\operatorname{xdp}^{+}$ 严格集中于 $\Delta c = \texttt{0x8000}$（概率 1.0），无概率分散。这从代数上保证了选择该差分的合理性。
+
+\paragraph{11 轮攻击的初始差分过渡}
+
+直接使用 $\Delta P$ 传播 11 轮时，信号在第 9--11 轮被彻底扩散。采用两轮初始差分过渡策略（来源于 Abed 等人的 9 轮差分特征的前两轮）：
+
+\begin{equation}
+\delta_{\text{init}} = (\texttt{0x0211}, \texttt{0x0a04}) \xrightarrow{2\text{ rounds}} (\texttt{0x0040}, \texttt{0x0000}) = \Delta P
+\end{equation}
+
+过渡概率的推导：2 轮过渡涉及两次模加法。第一轮将 $\delta_{\text{init}}$ 的左字 $\texttt{0x0211}$ 经 $\ggg 7$ 映射为多比特差分，与右字 $\texttt{0x0a04}$ 在模加法中交互——进位链长度约 3--4 比特，每次进位贡献 $\log_2(p) \approx -1$。第二轮类似衰减。两轮累积：
+
+\begin{equation}
+\log_2(p_{\text{trans}}) \approx \underbrace{(-1) - (1)}_{\text{第 1 轮两次进位}} + \underbrace{0 - (1)}_{\text{第 2 轮}} - (1) = -4.0
+\end{equation}
+
+故过渡概率约 $2^{-4.0}$（每 16 对中约 1 对成功），由后续大量密文对的样本量（每结构 64 对 $\times$ 100 结构 = 6400 对）自然吸收。
+
+\subsection{攻击目标总结}
+
+\begin{enumerate}[nosep]
+    \item \textbf{验证流水线正确性}：在 5 轮上训练区分器 (AUC=0.9748) → 6 轮攻击成功 (96\%)，证明代码流水线逻辑正确；
+    \item \textbf{完成 8 轮密钥恢复攻击}：训练 7 轮区分器 (AUC=0.6551) → 8 轮攻击 (84\%)；
+    \item \textbf{完成 11 轮贝叶斯攻击}：7 轮 + 6 轮两级区分器 + BayesianKeySearch → 恢复 $(k_9, k_{10})$，分析 1 轮深度缺口的根因与修复可行性；
+    \item \textbf{攻击复杂度理论分析}：全变差距离外推 8 轮 AUC 上界、KeyAveraging Profile 数据复杂度下界、MILP 交叉验证；
+    \item \textbf{Real Differences 实验}：盲化对实验验证区分器是否学到纯差分特征。
+\end{enumerate}

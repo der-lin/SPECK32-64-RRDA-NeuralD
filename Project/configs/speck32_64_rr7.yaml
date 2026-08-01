@@ -1,0 +1,44 @@
+# SPECK32/64 7-round neural distinguisher training configuration
+# Phase A4: Train 7-round distinguisher (AUC should > 0.58)
+# This is the key model for KeyAveraging-based 9/11-round attacks
+# Based on: Gohr, "Improving Attacks on Round-Reduced Speck32/64 Using Deep Learning", CRYPTO 2019
+
+dp: [0x0040, 0]
+seed: 12345
+device: auto
+
+# 7-round distinguisher training (used with KeyAveraging for 8-round effective)
+rounds_train: 7
+rounds_attack: 8
+
+# Data generation (paper: 10^7 train, 10^6 val)
+n_train: 10000000
+n_val: 1000000
+n_eval: 1000000
+
+# Training hyperparameters (paper Section 4.3)
+batch_size: 5000
+epochs: 200
+lr_alpha: 0.0001    # cyclic LR: alpha
+lr_beta: 0.002      # cyclic LR: beta
+lr_cycle_n: 9       # cyclic LR: cycle length
+weight_decay: 0.00001  # L2 regularization c=10^-5
+
+# Model architecture (paper Section 4.2)
+# 1 block for 7-8 round distinguishers (Gohr: fewer blocks = less memorization of noise)
+model:
+  in_channels: 4    # 4 words (c0_L, c0_R, c1_L, c1_R)
+  channels: 32      # 32 filters per conv layer
+  blocks: 1         # 1 block for 7-8 rounds
+  kernel_size: 3
+  dropout: 0.0
+
+# 8-round attack parameters
+attack_pairs: 256   # increased from 128 for better success rate
+attack_trials: 100
+key_chunk: 256
+pair_chunk: 1024
+infer_batch_size: 65536
+
+out_dir: runs/rr7
+ckpt_path: runs/rr7/best.pt

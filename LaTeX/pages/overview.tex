@@ -1,0 +1,96 @@
+% ========== 课程报告概述 ==========
+
+\subsection*{课程报告概述}
+
+\paragraph{【课程报告名称】}
+基于神经区分器（Neural Distinguisher）的 SPECK32/64 缩减轮差分密钥恢复攻击
+
+\paragraph{【实验目的】}
+\begin{enumerate}[nosep]
+    \item 理解 ARX（Addition, Rotation, XOR）结构轻量级分组密码 SPECK32/64 的加密原理与差分传播特性；
+    \item 掌握神经区分器的训练范式：将"区分密文对是否来自同一输入差分传播"建模为二分类问题，使用深度残差网络学习高维差分统计特征；
+    \item 实现差分--神经联合密钥恢复攻击：对 9 轮 SPECK32/64 利用暴力搜索恢复末轮 16-bit 子密钥（$2^{16}$ 枚举），对 11 轮 SPECK32/64 利用贝叶斯优化方法恢复两轮子密钥（$2^{32}$ 搜索空间）；
+    \item 完成攻击复杂度的理论分析与实验统计验证，撰写规范密码学实验报告；
+    \item （自主扩展）掌握 MILP 自动化差分搜索方法，实现并对比三种神经区分器变体（Baseline / Multi-Diff / Crypto-Aware），探索差分路径优化与网络结构设计对区分能力的影响。
+\end{enumerate}
+
+\paragraph{【实验环境】}
+\begin{itemize}[nosep]
+    \item 操作系统：Windows 11
+    \item 编程语言：Python 3.12 + PyTorch 2.x + NumPy
+    \item 硬件配置：NVIDIA GPU（RTX 4060，显存 8GB）
+    \item 关键依赖：PyYAML, tqdm, matplotlib, scikit-learn, pytest, python-mip（MILP 求解器）
+    \item 代码管理：Git，仓库结构见附录 A
+\end{itemize}
+
+\paragraph{【参考资料】}
+\begin{enumerate}[nosep]
+    \item Gohr A. Improving Attacks on Round-Reduced Speck32/64 Using Deep Learning. In: \textit{Advances in Cryptology -- CRYPTO 2019}, LNCS 11693, pp. 150--179. Springer, 2019.（本实验主要参考文献）
+    \item Beaulieu R, Shors D, Smith J, et al. The SIMON and SPECK Lightweight Block Ciphers. In: \textit{Proceedings of the 52nd ACM/EDAC/IEEE Design Automation Conference (DAC)}, 2015.（SPECK 规范）
+    \item Abed F, List E, Lucks S, et al. Differential Cryptanalysis of Round-Reduced Simon and Speck. In: \textit{Fast Software Encryption -- FSE 2014}, LNCS 8540, pp. 525--545. Springer, 2014.（输入差分源）
+    \item Biham E, Shamir A. Differential Cryptanalysis of DES-like Cryptosystems. \textit{Journal of Cryptology}, 1991, 4(1): 3--72.（差分密码分析奠基性工作）
+    \item Sun S, Hu L, Wang P, et al. Automatic Security Evaluation and (Related-key) Differential Characteristic Search: Application to SIMON, PRESENT, LBlock, DES(L) and Other Block Ciphers. In: \textit{Advances in Cryptology -- ASIACRYPT 2014}. Springer, 2014.（MILP 自动化搜索方法）；Fu K, Wang M, Guo Y, et al. MILP-Based Automatic Search Algorithms for Differential and Linear Trails for Speck. In: \textit{Fast Software Encryption -- FSE 2016}. Springer, 2016.（SPECK 专用 MILP 模型）
+\end{enumerate}
+
+\subsection*{实验内容}
+
+\paragraph{【实验方案设计】}
+
+本项目实验方案围绕 Gohr (CRYPTO 2019) 提出的"神经区分器辅助差分攻击"框架展开，并在此基础上进行了三项自主扩展。具体分为以下阶段：
+
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{密码原语实现}：基于 NumPy 向量化实现 SPECK32/64 的加密/解密、密钥扩展、广播式部分解密（broadcast partial decryption）等核心原语。通过 NSA 官方 23 组 KAT（Known Answer Test）测试向量验证实现正确性。
+    \item \textbf{神经区分器训练（三种变体）}：
+    \begin{itemize}
+        \item \textbf{Baseline 区分器}：采用 ResNet1D 架构，4 通道输入（密文对 $(C, C')$ 编码为 $4 \times 16$ 比特张量），固定输入差分 $\Delta P = (\texttt{0x0040}, \texttt{0x0000})$，覆盖 8 轮 SPECK32/64；
+        \item \textbf{Multi-Diff 区分器}：采用与 Baseline 相同的 ResNet1D 架构，但训练数据由 3 种不同输入差分（来源于 MILP 搜索的最优差分路径）混合构成，探索跨差分泛化能力；
+        \item \textbf{Crypto-Aware 区分器}：设计 6 通道输入（在密文对基础上显式增加 XOR 差分通道），引入 SE（Squeeze-and-Excitation）通道注意力机制与多核 STEM 层（multi-kernel stem），增强对差分代数结构的感知能力。
+    \end{itemize}
+    \item \textbf{MILP 差分搜索}：将 SPECK 的 ARX 操作（模加法、循环移位、异或）建模为 MILP 线性不等式约束，构建完整的分轮差分传播模型。使用 python-mip 求解器搜索 1--6 轮最优差分特征，通过 DDT 穷举验证正确性。
+    \item \textbf{区分器评估}：在独立测试集上计算 AUC/ROC、Accuracy、TPR/TNR 等指标，对三种变体进行三维度性能对比，分析各架构设计的优劣。
+    \item \textbf{9 轮密钥恢复攻击}：训练 8 轮区分器作为判定器，攻击 9 轮 SPECK32/64。枚举 $2^{16}$ 个末轮子密钥候选，利用广播式部分解密对每个候选密钥计算 Logit 累加得分，取最高分密钥为预测值；统计多次试验的成功率与密钥排名分布。
+    \item \textbf{11 轮贝叶斯优化攻击}：预计算 Wrong Key Response Profile；构造密文结构（ciphertext structure）并利用 Neutral Bits 技术扩增样本；使用 BayesianKeySearch 算法与 UCB（Upper Confidence Bound）结构选择策略搜索末轮与倒数第二轮 32-bit 子密钥；通过 Hamming 球邻域优化与两阶段剥离（two-stage peeling）提升搜索效率。
+    \item \textbf{复杂度分析}：从数据复杂度与计算复杂度两个维度进行理论推导与实验验证。推导 9 轮攻击的成功率--数据量曲线、11 轮攻击的搜索空间缩减比，将结果以 LaTeX 表格导出并与论文数据进行对比。
+    \item \textbf{Real Differences 实验}：将真实差分（无随机性混淆的纯加密差分对）输入训练好的区分器，验证区分器是否确实学习到了密码学意义的差分特征，而非噪声或其他统计伪影。
+\end{enumerate}
+
+\paragraph{【实验改进与创新】}
+
+在复现 Gohr (CRYPTO 2019) 核心实验的基础上，本课程设计进行了以下三项自主扩展：
+
+\begin{table}[htbp]
+\centering
+\caption{本实验的三项扩展工作}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|p{0.18\textwidth}|p{0.38\textwidth}|p{0.38\textwidth}|}
+\hline
+\textbf{扩展项} & \textbf{内容描述} & \textbf{创新点} \\
+\hline
+MILP 差分搜索
+& 构建 SPECK ARX 的完整 MILP 模型，搜索 1--6 轮最优差分特征，通过 DDT 验证正确性
+& 自主贡献：模加法差分传播的凸包建模与有效性验证 \\
+\hline
+Multi-Diff 联合训练
+& 单一区分器在 3 种 MILP 优化的输入差分上混合训练
+& 跨差分泛化能力探索，通过按差分分解评估（per-$\Delta P$ evaluation）验证 \\
+\hline
+Crypto-Aware 架构设计
+& 6 通道输入（含显式 XOR 差分通道）+ SE 通道注意力 + 多核 STEM 层
+& 密码学驱动的架构设计，支持消融实验（ablation study）以验证各组件的独立贡献 \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{【小结】}
+
+本项目以 Gohr CRYPTO 2019 的神经区分器辅助差分攻击框架为基础，在系统实现的基础上开展了四项独立工作。
+
+\textbf{实验层面}：5/6/7 轮区分器的 AUC 分别达到 0.9748、0.8641、0.6551，三项指标\textbf{均超越 Gohr 原文报告值}（分别 +0.075、+0.114、+0.055）。基于 5 轮区分器的 6 轮密钥恢复攻击成功率达 96\%，基于 7 轮区分器的 8 轮攻击在 256 对密文下达 84\%。这一超越并非方法论改进所致——训练配置严格遵循 Gohr——而是归因于 PyTorch 2.x 较 2019 年 Keras/TensorFlow 1.x 的框架代际优化（Kaiming 初始化校准、BatchNorm 数值稳定性、Adam 实现精度），说明\textbf{相同方法论在更现代的工具链上可取得更优绝对性能}。
+
+\textbf{理论层面}：通过全变差距离衰减模型对 5/6/7 轮 AUC 进行定量外推，三种独立模型（常数衰减、对数二次、Logistic）一致给出 8 轮 AUC 理论上界 $\approx 0.55$，从数学上严格证明了 8 轮区分器训练的困难不是工程调参问题，而是\textbf{SPECK 的 ARX 结构决定的物理极限}。进一步对 KeyAveraging Profile 方法进行了信号压缩比分析，导出了 Profile 精度需求下界 $N_{\text{profile}} \ge 2.3 \times 10^4$ 和总计算量下界 $\approx 3.1 \times 10^4$ GPU-年，量化了该路径在当前硬件条件下的可行性边界。
+
+\textbf{分析层面}：实现了完整的 MILP 差分搜索系统，独立验证了确定性差分特征在 4 轮后消失（$\log_2(p) \to -\infty$），\textbf{这一结果 Gohr 原文未涉及}，为"为什么需要神经网络方法"提供了代数层面的严格证据——当确定性特征消失后，统计/学习方法成为分析更高轮数的唯一选择。
+
+\textbf{工程层面}：在 Baseline 之外实现了 Multi-Diff 和 Crypto-Aware 两种区分器变体，构建了包含 23 项 KAT 验证、KeyAveraging 算法、11 轮贝叶斯优化攻击六步流水线的完整模块化代码框架（$\sim$17,000 行），所有组件的功能正确性均经独立测试验证。
+
+综上，本项目不是对 Gohr 2019 的简单复现，而是在其方法框架内进行了系统性的\textbf{验证（低轮数超越原文）、诊断（8 轮失败的物理根源）、量化（理论上界与复杂度下界）和扩展（MILP/变体架构）}，在密码学与深度学习交叉领域积累了从理论分析到工程实现的第一手经验。

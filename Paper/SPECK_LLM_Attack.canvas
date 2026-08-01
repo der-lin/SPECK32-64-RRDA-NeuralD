@@ -1,0 +1,17 @@
+{
+	"nodes":[
+		{"id":"cbcbdee50fb56735","x":-140,"y":-300,"width":240,"height":60,"color":"5","type":"text","text":"Input: (4 × 16) Bit Matrix\nC₀^L, C₀^R, C₁^L, C₁^R"},
+		{"id":"d0255a1f736c7941","x":-202,"y":-220,"width":365,"height":60,"color":"4","type":"text","text":"Stem: Conv1d(4→32, k=1) + BN + ReLU \n32 filters, per-bit-slice processing"},
+		{"id":"cfb9aa15f6c1f4ed","x":-222,"y":-140,"width":406,"height":120,"color":"3","type":"text","text":"Residual Tower: N × ResBlock1D\nConv1d(32→32, k=3) → BN → ReLU\nConv1d(32→32, k=3) → BN → ⊕skip → ReLU\nN=10 (5-6r) / N=1 (7-8r)"},
+		{"id":"fb2b9c8ec49fd1ab","x":-144,"y":20,"width":250,"height":50,"color":"#fbb1b1","type":"text","text":"Flatten: (32 × 16) → 512"},
+		{"id":"42b8c5e2eb057ede","x":-171,"y":100,"width":303,"height":120,"color":"6","type":"text","text":"Prediction Head:\nDense(512→64) + BN + ReLU\nDense(64→64) + ReLU (no BN)\nDense(64→1) → Sigmoid"},
+		{"id":"ef89015b923393fa","x":-157,"y":260,"width":276,"height":80,"color":"5","type":"text","text":"Output: p ∈ [0,1] (probability)\nlogit z = log(p/(1-p))"}
+	],
+	"edges":[
+		{"id":"913474876bcf7fcd","fromNode":"cbcbdee50fb56735","fromSide":"bottom","toNode":"d0255a1f736c7941","toSide":"top"},
+		{"id":"f179a2da1e8866e5","fromNode":"d0255a1f736c7941","fromSide":"bottom","toNode":"cfb9aa15f6c1f4ed","toSide":"top"},
+		{"id":"da218293a827550b","fromNode":"cfb9aa15f6c1f4ed","fromSide":"bottom","toNode":"fb2b9c8ec49fd1ab","toSide":"top"},
+		{"id":"d8f3609f4af46e70","fromNode":"fb2b9c8ec49fd1ab","fromSide":"bottom","toNode":"42b8c5e2eb057ede","toSide":"top"},
+		{"id":"40f8c03fcbc6f042","fromNode":"42b8c5e2eb057ede","fromSide":"bottom","toNode":"ef89015b923393fa","toSide":"top"}
+	]
+}
